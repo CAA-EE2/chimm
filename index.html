@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flappy Bird</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #70c5ce;
+            font-family: Arial, sans-serif;
+            position: relative;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 400px;
+            height: 600px;
+            overflow: hidden;
+            background-color: #70c5ce;
+            border: 2px solid #000;
+            z-index: 1;
+        }
+        
+        #bird {
+            position: absolute;
+            width: 40px;
+            height: 30px;
+            background-color: #ffcc00;
+            border-radius: 50%;
+            left: 50px;
+            top: 300px;
+        }
+        
+        .pipe {
+            position: absolute;
+            width: 60px;
+            background-color: #4CAF50;
+            right: -60px;
+        }
+        
+        #score {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            color: white;
+            z-index: 10;
+        }
+        
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            display: none;
+            z-index: 100;
+        }
+        
+        #restart-btn {
+            margin-top: 20px;
+            padding: 10px 20px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        
+        #top-left-img {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 100px;
+            height: 100px;
+            object-fit: cover;
+            z-index: 0;
+        }
+        
+        #bottom-right-img {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 100px;
+            height: 100px;
+            object-fit: cover;
+            z-index: 0;
+        }
+    </style>
+</head>
+<body>
+    <img id="top-left-img" src="1.jpg" alt="Top Left Image">
+    <div id="game-container">
+        <div id="score">0</div>
+        <div id="bird"></div>
+        <div id="game-over">
+            <h2>Game Over!</h2>
+            <p id="final-score">Điểm: 0</p>
+            <p id="game-time">Thời gian: 0 giây</p>
+            <button id="restart-btn">Chơi lại</button>
+        </div>
+    </div>
+    <img id="bottom-right-img" src="2.jpg" alt="Bottom Right Image">
+
+    <script>
+        // Khai báo biến
+        const bird = document.getElementById('bird');
+        const gameContainer = document.getElementById('game-container');
+        const scoreElement = document.getElementById('score');
+        const gameOverElement = document.getElementById('game-over');
+        const finalScoreElement = document.getElementById('final-score');
+        const gameTimeElement = document.getElementById('game-time');
+        const restartBtn = document.getElementById('restart-btn');
+        
+        let birdPosition = 300;
+        let birdVelocity = 0;
+        let gravity = 0.4;
+        let jumpForce = -7;
+        let gameRunning = true;
+        let score = 0;
+        let pipes = [];
+        let pipeGap = 150;
+        let pipeFrequency = 1800;
+        let lastPipeTime = 0;
+        let gameSpeed = 2;
+        let startTime = 0;
+        let gameDuration = 0;
+        
+        // Bắt đầu game
+        function startGame() {
+            birdPosition = 300;
+            birdVelocity = 0;
+            score = 0;
+            scoreElement.textContent = score;
+            gameRunning = true;
+            gameOverElement.style.display = 'none';
+            startTime = performance.now(); // Ghi lại thời gian bắt đầu
+            
+            // Xóa tất cả ống cũ
+            pipes.forEach(pipe => {
+                if (pipe.element && pipe.element.parentNode) {
+                    pipe.element.parentNode.removeChild(pipe.element);
+                }
+            });
+            pipes = [];
+            
+            // Đặt lại vị trí chim
+            bird.style.top = birdPosition + 'px';
+            bird.style.left = '50px';
+            
+            // Bắt đầu game loop
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // Game loop
+        function gameLoop(timestamp) {
+            if (!gameRunning) return;
+            
+            // Cập nhật vị trí chim
+            birdVelocity += gravity;
+            birdPosition += birdVelocity;
+            bird.style.top = birdPosition + 'px';
+            
+            // Kiểm tra va chạm với đất hoặc trần
+            if (birdPosition <= 0 || birdPosition >= gameContainer.offsetHeight - bird.offsetHeight) {
+                endGame();
+                return;
+            }
+            
+            // Tạo ống mới
+            if (timestamp - lastPipeTime > pipeFrequency) {
+                createPipe();
+                lastPipeTime = timestamp;
+            }
+            
+            // Di chuyển và kiểm tra ống
+            movePipes();
+            checkCollisions();
+            
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // Tạo ống
+        function createPipe() {
+            const pipeTopHeight = Math.floor(Math.random() * (gameContainer.offsetHeight - pipeGap - 100)) + 50;
+            const pipeBottomHeight = gameContainer.offsetHeight - pipeTopHeight - pipeGap;
+            
+            const pipeTop = document.createElement('div');
+            pipeTop.className = 'pipe';
+            pipeTop.style.height = pipeTopHeight + 'px';
+            pipeTop.style.top = '0';
+            
+            const pipeBottom = document.createElement('div');
+            pipeBottom.className = 'pipe';
+            pipeBottom.style.height = pipeBottomHeight + 'px';
+            pipeBottom.style.bottom = '0';
+            
+            gameContainer.appendChild(pipeTop);
+            gameContainer.appendChild(pipeBottom);
+            
+            pipes.push({
+                element: pipeTop,
+                x: gameContainer.offsetWidth,
+                height: pipeTopHeight,
+                top: true,
+                passed: false
+            });
+            
+            pipes.push({
+                element: pipeBottom,
+                x: gameContainer.offsetWidth,
+                height: pipeBottomHeight,
+                top: false,
+                passed: false
+            });
+        }
+        
+        // Di chuyển ống
+        function movePipes() {
+            for (let i = pipes.length - 1; i >= 0; i--) {
+                const pipe = pipes[i];
+                pipe.x -= gameSpeed;
+                pipe.element.style.right = (gameContainer.offsetWidth - pipe.x - pipe.element.offsetWidth) + 'px';
+                
+                // Kiểm tra nếu ống đã đi qua chim
+                if (!pipe.passed && pipe.x < 50) {
+                    pipe.passed = true;
+                    if (pipe.top) {
+                        score++;
+                        scoreElement.textContent = score;
+                        
+                        // Tăng độ khó khi điểm tăng
+                        if (score % 5 === 0) {
+                            gameSpeed += 0.3;
+                            pipeFrequency = Math.max(1200, pipeFrequency - 80);
+                        }
+                    }
+                }
+                
+                // Xóa ống nếu ra khỏi màn hình
+                if (pipe.x + pipe.element.offsetWidth < 0) {
+                    pipe.element.parentNode.removeChild(pipe.element);
+                    pipes.splice(i, 1);
+                }
+            }
+        }
+        
+        // Kiểm tra va chạm
+        function checkCollisions() {
+            const birdRect = bird.getBoundingClientRect();
+            
+            for (const pipe of pipes) {
+                const pipeRect = pipe.element.getBoundingClientRect();
+                
+                if (birdRect.right > pipeRect.left && 
+                    birdRect.left < pipeRect.right && 
+                    birdRect.bottom > pipeRect.top && 
+                    birdRect.top < pipeRect.bottom) {
+                    endGame();
+                    return;
+                }
+            }
+        }
+        
+        // Kết thúc game
+        function endGame() {
+            gameRunning = false;
+            gameDuration = (performance.now() - startTime) / 1000; // Tính thời gian chơi (giây)
+            finalScoreElement.textContent = `Điểm: ${score}`;
+            gameTimeElement.textContent = `Thời gian: ${gameDuration.toFixed(2)} giây`;
+            gameOverElement.style.display = 'block';
+        }
+        
+        // Xử lý nhảy
+        function jump() {
+            if (gameRunning) {
+                birdVelocity = jumpForce;
+            }
+        }
+        
+        // Sự kiện nhấn phím
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                jump();
+            }
+        });
+        
+        // Sự kiện click chuột
+        gameContainer.addEventListener('click', jump);
+        
+        // Sự kiện nút chơi lại
+        restartBtn.addEventListener('click', startGame);
+        
+        // Bắt đầu game khi trang load
+        startGame();
+    </script>
+</body>
+</html>
